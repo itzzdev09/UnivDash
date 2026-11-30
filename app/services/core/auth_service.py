@@ -27,6 +27,7 @@ from starlette.requests import HTTPConnection
 
 from app.i18n import _
 from app.paths import data_dir
+from app.services.core import hangul_keys
 
 logger = logging.getLogger(__name__)
 
@@ -180,11 +181,19 @@ def _write_totp_state(data: dict) -> None:
     _totp_cache = (-1, {})
 
 
-def check_password(password: str) -> bool:
+def _password_matches(password: str) -> bool:
     if _password_hash():
         return verify_password_hash(password, _password_hash())
     plain = _plain_password()
     return bool(plain) and hmac.compare_digest(password.encode(), plain.encode())
+
+
+def check_password(password: str) -> bool:
+    """True when the password is right. One typed with the keyboard in Korean mode counts as the keys pressed."""
+    if _password_matches(password):
+        return True
+    keys = hangul_keys.to_keys(password)
+    return keys != password and _password_matches(keys)
 
 
 def totp_status() -> dict:
@@ -605,10 +614,7 @@ class AuthService:
             return False
         # to prevent timing attacks, use constant-time comparison and compare both the ID and the password to the end.
         user_ok = hmac.compare_digest(username.encode(), _username().encode())
-        if _password_hash():
-            pass_ok = verify_password_hash(password, _password_hash())
-        else:
-            pass_ok = hmac.compare_digest(password.encode(), _plain_password().encode())
+        pass_ok = check_password(password)
         if not (user_ok and pass_ok):
             return False
         # the code is checked only when the password is right (so a wrong password cannot burn a valid code).

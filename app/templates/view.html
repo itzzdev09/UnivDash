@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="{{ asset('view.css') }}">
 <script src="{{ asset('vendor/marked.min.js') }}" defer></script>
 <script src="{{ asset('vendor/purify.min.js') }}" defer></script>
+<script src="{{ asset('pw-keys.js') }}" defer></script>
 <script src="{{ asset('view.js') }}" defer></script>
 </head>
 <body>
@@ -17,6 +18,7 @@
   <span class="vw-dot" id="vwDot" aria-hidden="true"></span>
   <h1 id="vwTitle">{{ t("화면 보기") }}</h1>
   <span class="vw-badge" title="{{ t('이 화면은 보기만 할 수 있습니다. 입력은 보낼 수 없습니다.') }}">{{ t("읽기 전용") }}</span>
+  <span class="vw-state hidden" id="vwState" role="status"><i class="l-wait"></i><i class="l-busy"></i><i class="l-idle"></i><b id="vwStateText"></b></span>
   <span class="vw-meta" id="vwMeta"></span>
   <span class="vw-tabs hidden" id="vwTabs" role="tablist">
     <button type="button" id="vwTabChat" role="tab" aria-selected="true">{{ t("채팅") }}</button>
@@ -33,7 +35,7 @@
     <div class="vw-code-icon" aria-hidden="true">🔒</div>
     <h2>{{ t("접근 코드를 넣어 주십시오") }}</h2>
     <p>{{ t("공유한 사람에게 따로 받은 코드입니다. 코드가 있어야 화면을 볼 수 있습니다.") }}</p>
-    <input id="vwCodeInput" name="code" inputmode="text" autocapitalize="characters" autocomplete="one-time-code" spellcheck="false" maxlength="20" placeholder="XXXX-XXXX-XXXX" aria-label="{{ t('접근 코드') }}" required>
+    <input id="vwCodeInput" name="code" data-pw-keys inputmode="text" autocapitalize="characters" autocomplete="one-time-code" spellcheck="false" maxlength="20" placeholder="XXXX-XXXX-XXXX" aria-label="{{ t('접근 코드') }}" required>
     <button type="submit" id="vwCodeBtn">{{ t("보기") }}</button>
     <p class="vw-code-hint">{{ t("한 번 넣으면 이 브라우저에 기억해서, 공유가 끝날 때까지 다시 묻지 않습니다.") }}</p>
     <p class="vw-code-err" id="vwCodeErr" role="alert"></p>
@@ -41,6 +43,7 @@
   <div class="vw-chat hidden" id="vwChat">
     <button type="button" class="vw-older hidden" id="vwOlder">{{ t("이전 대화 더 보기") }}</button>
     <div class="vw-list" id="vwList"></div>
+    <div class="vw-status hidden" id="vwStatus" aria-live="off"></div>
   </div>
   <pre class="vw-term" id="vwTerm" aria-live="off"></pre>
   <div class="vw-note" id="vwNote">{{ t("불러오는 중…") }}</div>

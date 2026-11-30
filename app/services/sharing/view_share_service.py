@@ -401,6 +401,42 @@ def _agent_log(pane_id: str) -> tuple[Path | None, str | None]:
     return path, agent
 
 
+LIVE_LINES = 450
+_ESCAPES = re.compile(
+    r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-9;:?]*[A-Za-z]|\x1b[()][A-Za-z0-9]|\x1b[=>78]"
+    r"|[\x00-\x08\x0b-\x1a\x1c-\x1f\x7f]"
+)
+
+
+def live(share: dict) -> dict:
+    """What the agent is doing right now, for the chat view: the window's state (busy · waiting · idle), how many
+    background agents are still running, and - while it works or asks something - the end of the terminal screen as
+    plain text. The answer being written and the "thinking" line exist only on the screen until the turn ends."""
+    pane_id = share["pane"]
+    window = next(
+        (
+            w
+            for w in tmux_service.cached_windows(1.5)
+            if any(p.id == pane_id for p in w.panes)
+        ),
+        None,
+    )
+    status = window.status if window is not None else "idle"
+    if status not in {"busy", "waiting", "idle"}:
+        status = "idle"
+    result = {
+        "status": status,
+        "background": int(getattr(window, "background", 0) or 0),
+        "screen": "",
+    }
+    if status != "idle":
+        shot = screen(share)  # already masked; shared with the terminal tab's capture
+        if shot is not None:
+            lines = _ESCAPES.sub("", shot["content"]).split("\n")[-LIVE_LINES:]
+            result["screen"] = _safe_text("\n".join(lines))
+    return result
+
+
 def chat_available(share: dict) -> bool:
     if not share.get("chat"):
         return False
@@ -436,6 +472,10 @@ def chat(share: dict, start: int | None, limit: int) -> dict | None:
         "items": [_safe_item(item) for item in data["items"]],
         "related": [_safe_item(item) for item in data.get("related", [])],
     }
+    try:
+        result["live"] = live(share)
+    except (KeyError, TmuxError, OSError):
+        result["live"] = {"status": "idle", "background": 0, "screen": ""}
     result["hash"] = hashlib.sha256(
         json.dumps(result, ensure_ascii=False, sort_keys=True).encode()
     ).hexdigest()[:24]

@@ -81,6 +81,8 @@ Everything about signing in is managed in **Settings › Sign-in & security**:
 - **Passkeys**: sign in with your device's fingerprint, face or PIN, with no password and no two-factor code. A passkey on your phone can sign in another computer by scanning the QR code the browser shows. Needs HTTPS (or `localhost`).
 - **Two-factor authentication**: turn it on or off.
 - **Password**: change it (stored as a hash; other devices are signed out).
+
+Password fields take the keys you press, whatever the keyboard language: a password typed with the keyboard left in Korean mode is turned back into the keys that were pressed, in the browser and again at sign-in.
 - **Signed-in devices**: see every session and sign any of them out.
 
 ### Use it from other devices
@@ -141,7 +143,7 @@ On a desktop it runs in any modern browser. On iPhone or iPad, open the site in 
 | **Domains** | nginx reverse-proxy domains and certbot certificates through one small root helper with a single sudo rule. |
 | **Explorer** | A file tree over your server with upload, download, rename, move and trash. Uploads show a progress panel on every page and keep going when you move to another page. Viewer and editor tabs for code, Markdown, images, video, PDF, Office and HWP documents, and Jupyter notebooks; Markdown exports to PDF. |
 | **Desktop workspace** | Tabs for windows and files side by side, split views, tabs popped out into their own browser window, a plain shell tab next to your agents, and remappable keyboard shortcuts for nearly everything. |
-| **Sharing** | Read-only links for a file, a folder, a live terminal or a whole agent conversation, protected by an access code, with secrets masked. |
+| **Sharing** | Read-only links for a file, a folder, a live terminal or a whole agent conversation, protected by an access code, with secrets masked. A shared conversation looks like your own chat view: a state light (working, needs an answer, idle), the status line the agent is showing, the tools running right now and the output it is still writing. |
 
 <table>
   <tr>

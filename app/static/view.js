@@ -346,11 +346,18 @@
     more.addEventListener('click', () => { nodes.slice(cut).forEach((n) => host.append(n)); more.remove(); });
     return more;
   }
+  // Tool state as a lamp: amber (running) · green (finished) · red (failed)
+  const toolState = (item) => (item.output == null || item.running ? 'run' : item.error ? 'err' : 'ok');
+  // Subagent-related tools are shown by what they mean instead of by name (same as the dashboard)
+  const TOOL_LABELS = { Agent: t('서브에이전트'), Task: t('서브에이전트'), spawn_agent: t('서브에이전트'), SendMessage: t('추가 지시'), send_message: t('서브에이전트에 메시지'), followup_task: t('추가 지시'), list_agents: t('서브에이전트 목록') };
+  const toolLabel = (name) => TOOL_LABELS[name] || name || t('도구');
   function toolNode(item, old) {
-    const box = el('details', `vt${item.error ? ' err' : ''}${item.output == null || item.running ? ' run' : ''}`);
+    const state = toolState(item);
+    const box = el('details', `vt ${state}`);
     const summary = el('summary');
     const diffs = Array.isArray(item.diffs) ? item.diffs : [];
-    summary.append(el('span', 'vt-name', item.name === 'exec' && diffs.length ? 'apply_patch' : (item.name || t('도구'))));
+    summary.append(el('span', `vw-lamp ${state}`));
+    summary.append(el('span', 'vt-name', item.name === 'exec' && diffs.length ? 'apply_patch' : toolLabel(item.name)));
     if (diffs.length) {
       const names = diffs.map((d) => String(d.file || '').split('/').pop()).filter(Boolean);
       summary.append(el('span', 'vt-sum', names.length > 3 ? t('{names} 외 {count}', { names: names.slice(0, 3).join(', '), count: names.length - 3 }) : names.join(', ')));
@@ -360,7 +367,7 @@
     } else {
       summary.append(el('span', 'vt-sum', item.summary || ''));
     }
-    summary.append(el('span', 'vt-state', item.output == null || item.running ? '⋯' : item.error ? '✕' : '✓'));
+    summary.append(el('span', 'vt-state', { run: t('작업 중'), err: t('실패'), ok: t('완료') }[state]));
     box.append(summary);
     diffs.forEach((d) => {
       const file = el('div', 'vd-file');
@@ -420,9 +427,12 @@
     }
     if (item.kind === 'system') return el('div', 'vm-sys', t(item.text || ''));  // known system lines (compaction, interrupted) are translated
     if (item.kind === 'subagent') {
-      const box = el('details', 'vt');
+      const failed = ['failed', 'error', 'killed', 'cancelled'].includes(item.status);
+      const box = el('details', `vt ${failed ? 'err' : 'ok'}`);
       const summary = el('summary');
-      summary.append(el('span', 'vt-name', item.name || t('서브에이전트')), el('span', 'vt-sum', String(item.text || '').replace(/\s+/g, ' ').slice(0, 160)), el('span', 'vt-state', timeOf(item.ts)));
+      summary.append(el('span', `vw-lamp ${failed ? 'err' : 'ok'}`), el('span', 'vt-name', item.name || t('서브에이전트')),
+        el('span', 'vt-badge', item.status === 'message' ? t('메시지') : failed ? t('실패') : t('완료')),
+        el('span', 'vt-sum', String(item.text || '').replace(/\s+/g, ' ').slice(0, 160)), el('span', 'vt-time', timeOf(item.ts)));
       const body = markdown(item.text || t('(내용 없음)'));
       body.style.padding = '8px 12px';
       box.append(summary, body);
@@ -438,14 +448,14 @@
     const known = chat.items.get(item.id);
     if (known && known.sig === sig) return;
     const node = itemNode(item, known && known.node);
-    if (known) { known.node.replaceWith(node); chat.items.set(item.id, { sig, node }); return; }
+    if (known) { known.node.replaceWith(node); chat.items.set(item.id, { sig, node, item }); return; }
     // insert in id order
     let at = chat.ids.length;
     while (at > 0 && chat.ids[at - 1] > item.id) at -= 1;
     const next = at < chat.ids.length ? chat.items.get(chat.ids[at]).node : null;
     list.insertBefore(node, next);
     chat.ids.splice(at, 0, item.id);
-    chat.items.set(item.id, { sig, node });
+    chat.items.set(item.id, { sig, node, item });
   }
   function resetChat() {
     chat.items.clear();
@@ -455,11 +465,148 @@
     chat.query = '';
     list.replaceChildren();
     olderBtn.classList.add('hidden');
+    renderLive(null);
   }
   function chatUnavailable() {
     tabs.classList.add('hidden');
     setMode('term');
   }
+  // ── What the agent is doing right now (read from its terminal screen, as the dashboard's chat does) ──
+  const statusEl = $('vwStatus');
+  const stateEl = $('vwState');
+  const STATUS_LINE = /^\s*[✻✽✶✢✳✺✹✷·*•◦●⠀-⣿]\s+(\S.*)$/;
+  const OPTION_LINE = /^\s*(?:[❯›>↑↓]\s*)*(\d{1,2})\.\s+(.+?)\s*$/;
+  const CURSOR_LINE = /^\s*(?:[↑↓]\s*)?[❯›>]/;
+  let liveKind = 'idle';
+  let liveKey = '';
+  let liveOpen = true;
+  // Everything printed after this turn's prompt and above the status line: the answer and the commands still being written
+  function liveOutput(lines, statusIndex) {
+    let start = Math.max(0, statusIndex - 400);
+    for (let i = statusIndex - 1; i >= start; i--) {
+      if (/^\s*[>›❯]\s/.test(lines[i]) || /^[─━═]{6,}/.test(lines[i].trim())) { start = i + 1; break; }
+    }
+    const out = lines.slice(start, statusIndex).map((line) => line.replace(/\s+$/, ''));
+    while (out.length && !out[0].trim()) out.shift();
+    while (out.length && !out[out.length - 1].trim()) out.pop();
+    return out.join('\n');
+  }
+  function statusFrom(live) {
+    const lines = String(live.screen || '').split('\n');
+    while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
+    if (live.status === 'waiting') {
+      let last = -1;
+      for (let i = lines.length - 1; i >= Math.max(0, lines.length - 40); i--) if (OPTION_LINE.test(lines[i])) { last = i; break; }
+      if (last < 0) return { kind: 'waiting', question: '', options: [], extra: '' };
+      let first = last;
+      for (let i = last - 1; i >= 0; i--) {
+        if (OPTION_LINE.test(lines[i])) first = i;
+        else if (lines[i].trim() && !/^\s{3,}/.test(lines[i])) break;
+        else if (!lines[i].trim() && !OPTION_LINE.test(lines[i - 1] || '')) break;
+      }
+      const options = [];
+      for (let i = first; i <= last; i++) {
+        const m = lines[i].match(OPTION_LINE);
+        if (!m) continue;
+        const [label, desc = ''] = m[2].replace(/[│|]\s*$/, '').trim().split(/\s{2,}/, 2);
+        options.push({ key: m[1], label: label.replace(/\s*(✔|✓|\(current\))\s*/gi, ' ').trim(), desc: desc.trim(), current: /✔|✓|\(current\)/i.test(label), cursor: CURSOR_LINE.test(lines[i]) });
+      }
+      const question = [];
+      for (let i = first - 1; i >= 0 && question.length < 12; i--) {
+        const line = lines[i].replace(/^[\s│╭╮╰╯]+|[\s│╭╮╰╯]+$/g, '');
+        if (/^[─━═╌▔▁-]{6,}/.test(line)) break;
+        if (line) question.unshift(line);
+        else if (question.length && question[0] !== '') question.unshift('');
+      }
+      while (question.length && !question[0]) question.shift();
+      const extra = lines.slice(last + 1).map((line) => line.trim()).find((line) => /\beffort\b/i.test(line)) || '';
+      return { kind: 'waiting', question: question.join('\n'), options, extra: extra.replace(/←\/→.*$/, '').replace(/^[^\w(]+/, '').trim() };
+    }
+    if (live.status === 'busy') {
+      for (let i = lines.length - 1; i >= Math.max(0, lines.length - 20); i--) {
+        const m = lines[i].match(STATUS_LINE);
+        if (m && (/…|\.\.\./.test(m[1]) || /interrupt/i.test(m[1])) && !/^⏵/.test(lines[i].trim())) return { kind: 'busy', text: m[1].trim(), out: liveOutput(lines, i) };
+      }
+      if (live.background) return { kind: 'busy', text: t('백그라운드 에이전트 {count}개 실행 중…', { count: live.background }), out: '' };
+      return { kind: 'busy', text: t('작업 중…'), out: liveOutput(lines, lines.length) };
+    }
+    return { kind: 'idle' };
+  }
+  // Tools that have started but not reported a result yet (only among the most recent items, which are re-fetched)
+  function runningTools() {
+    const newest = chat.ids.length ? chat.ids[chat.ids.length - 1] : -1;
+    return chat.ids.filter((id) => id >= newest - 40).map((id) => chat.items.get(id).item)
+      .filter((item) => item.kind === 'tool' && toolState(item) === 'run').slice(-6);
+  }
+  function renderLive(live) {
+    const status = live && mode === 'chat' ? statusFrom(live) : null;
+    liveKind = status ? status.kind : 'idle';
+    stateEl.classList.toggle('hidden', !status);
+    if (status) {
+      stateEl.className = `vw-state ${status.kind}`;
+      $('vwStateText').textContent = status.kind === 'busy'
+        ? (live.background ? t('백그라운드 에이전트 {count}개 실행 중', { count: live.background }) : t('작업 중'))
+        : status.kind === 'waiting' ? t('응답 필요') : t('대기');
+    }
+    const tools = status && status.kind === 'busy' ? runningTools() : [];
+    const key = JSON.stringify([status, tools.map((item) => [item.id, item.name, item.summary]), liveOpen]);
+    if (key === liveKey) return;
+    liveKey = key;
+    if (!status || status.kind === 'idle') {
+      statusEl.className = 'vw-status hidden';
+      statusEl.replaceChildren();
+      latest.style.bottom = '';
+      return;
+    }
+    const oldPre = statusEl.querySelector('.vs-live');
+    const pinned = !oldPre || oldPre.scrollHeight - oldPre.scrollTop - oldPre.clientHeight < 24;
+    const oldTop = oldPre ? oldPre.scrollTop : 0;
+    statusEl.className = `vw-status ${status.kind}`;
+    const nodes = [];
+    if (status.kind === 'busy') {
+      const row = el('div', 'vs-row');
+      row.append(el('span', 'vs-spin'), el('span', 'vs-text', status.text));
+      if (status.out) {
+        const toggle = el('button', 'vs-toggle', liveOpen ? t('실시간 출력 접기') : t('실시간 출력 펼치기'));
+        toggle.type = 'button';
+        toggle.addEventListener('click', () => { liveOpen = !liveOpen; liveKey = ''; renderLive(live); });
+        row.append(toggle);
+      }
+      nodes.push(row);
+      if (tools.length) {
+        const box = el('div', 'vs-tools');
+        tools.forEach((item) => {
+          const chip = el('div', 'vs-tool');
+          chip.append(el('span', 'vw-lamp run'), el('b', '', toolLabel(item.name)), el('span', '', item.summary || ''));
+          box.append(chip);
+        });
+        nodes.push(box);
+      }
+      if (status.out && liveOpen) nodes.push(el('pre', 'vs-live', status.out));
+    } else {
+      nodes.push(el('div', 'vs-head', t('응답이 필요합니다')));
+      if (status.question) nodes.push(el('div', 'vs-question', status.question));
+      if (status.options.length) {
+        const box = el('div', 'vs-options');
+        status.options.forEach((o) => {
+          const row = el('div', `vs-option${o.cursor ? ' on' : ''}`);
+          row.append(el('b', '', o.key), el('span', 'vs-label', o.label));
+          if (o.current) row.append(el('em', '', t('사용 중')));
+          if (o.desc) row.append(el('span', 'vs-desc', o.desc));
+          box.append(row);
+        });
+        nodes.push(box);
+      }
+      if (status.extra) nodes.push(el('div', 'vs-extra', status.extra));
+    }
+    const stick = follow;
+    statusEl.replaceChildren(...nodes);
+    const pre = statusEl.querySelector('.vs-live');
+    if (pre) pre.scrollTop = pinned ? pre.scrollHeight : oldTop;
+    latest.style.bottom = `${statusEl.offsetHeight + 28}px`;
+    if (stick) main.scrollTop = main.scrollHeight;
+  }
+
   async function chatTick() {
     const first = !chat.ids.length;
     const maxId = first ? -1 : chat.ids[chat.ids.length - 1];
@@ -480,9 +627,11 @@
     (data.related || []).forEach((item) => { if (chat.items.has(item.id)) upsert(item); });
     setNote(chat.ids.length ? '' : t('아직 대화가 없습니다.'));
     olderBtn.classList.toggle('hidden', !chat.ids.length || chat.ids[0] === 0);
+    renderLive(data.live);
     if (stick) { main.scrollTop = main.scrollHeight; requestAnimationFrame(() => { if (follow) main.scrollTop = main.scrollHeight; }); }
     const newest = chat.ids.length ? chat.ids[chat.ids.length - 1] : -1;
-    schedule(newest + 1 < chat.total ? 300 : 2000);
+    // While the agent works, its screen changes every moment: ask once a second, as the terminal tab does
+    schedule(newest + 1 < chat.total ? 300 : liveKind === 'idle' ? 2000 : 1000);
   }
   async function loadOlder() {
     if (chat.loadingOlder || !chat.ids.length || chat.ids[0] === 0 || stopped) return;
@@ -513,6 +662,7 @@
   function setMode(next) {
     mode = next;
     const isChat = mode === 'chat';
+    if (!isChat) stateEl.classList.add('hidden');
     tabChat.setAttribute('aria-selected', String(isChat));
     tabTerm.setAttribute('aria-selected', String(!isChat));
     chatBox.classList.toggle('hidden', !isChat);

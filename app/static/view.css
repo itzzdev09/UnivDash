@@ -38,7 +38,7 @@ p, li, h1, h2, h3 { text-wrap: pretty; }
 .vw-tabs button[aria-selected="true"] { background: rgba(59,130,246,.22); color: var(--text); }
 
 /* Chat (agent conversation transcript) */
-.vw-chat { max-width: 900px; margin: 0 auto; }
+.vw-chat { width: 100%; }
 .vw-list { display: flex; flex-direction: column; gap: 10px; }
 .vw-list > * { content-visibility: auto; contain-intrinsic-size: auto 72px; }
 .vw-older { display: block; margin: 0 auto 12px; font: inherit; font-size: 12px; font-weight: 700; color: var(--text); background: rgba(148,163,184,.12); border: 1px solid rgba(148,163,184,.25); border-radius: 8px; padding: 6px 14px; cursor: pointer; }
@@ -66,9 +66,48 @@ p, li, h1, h2, h3 { text-wrap: pretty; }
 .vt > summary::-webkit-details-marker { display: none; }
 .vt-name { font-weight: 700; flex: 0 0 auto; }
 .vt-sum { color: var(--muted); min-width: 0; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-.vt-state { flex: 0 0 auto; color: var(--ok); }
+.vt-state { flex: 0 0 auto; color: var(--ok); font-size: 11px; font-weight: 700; }
 .vt.err .vt-state { color: var(--bad); }
 .vt.run .vt-state { color: var(--warn); }
+.vt.run { border-color: rgba(251,191,36,.45); }
+.vt-badge { flex: 0 0 auto; padding: 1px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 700; color: #6ee7b7; background: rgba(52,211,153,.12); }
+.vt.err .vt-badge { color: #fca5a5; background: rgba(248,113,113,.14); }
+.vt-time { flex: 0 0 auto; color: var(--muted); font-size: 11px; }
+/* Lamp: green (finished · idle) · amber (running) · red (failed · needs an answer) */
+.vw-lamp { flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+.vw-lamp.err { background: var(--bad); }
+.vw-lamp.run { background: var(--warn); box-shadow: 0 0 0 0 rgba(251,191,36,.6); animation: vwPulse 1.4s ease-out infinite; }
+@keyframes vwPulse { to { box-shadow: 0 0 0 7px rgba(251,191,36,0); } }
+@keyframes vwSpin { to { transform: rotate(360deg); } }
+.vw-state { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px 3px 7px; border-radius: 999px; border: 1px solid var(--line); background: #05070c; font-size: 11.5px; }
+.vw-state i { width: 9px; height: 9px; border-radius: 50%; background: #2a3140; }
+.vw-state b { margin-left: 3px; font-weight: 700; }
+.vw-state.waiting .l-wait { background: var(--bad); box-shadow: 0 0 6px var(--bad); }
+.vw-state.busy .l-busy { background: var(--warn); box-shadow: 0 0 6px var(--warn); animation: vwPulse 1.4s ease-out infinite; }
+.vw-state.idle .l-idle { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
+.vw-state.waiting b { color: #fca5a5; } .vw-state.busy b { color: #fcd34d; } .vw-state.idle b { color: #86efac; }
+/* Live status card at the bottom of the chat */
+.vw-status { position: sticky; bottom: 0; margin-top: 10px; padding: 10px 14px; border-radius: 12px; border: 1px solid rgba(251,191,36,.4); background: #0d1117; box-shadow: 0 -6px 24px rgba(0,0,0,.5); min-width: 0; }
+.vw-status.waiting { border-color: rgba(248,113,113,.5); }
+.vs-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.vs-spin { flex: 0 0 auto; width: 13px; height: 13px; border-radius: 50%; border: 2px solid rgba(251,191,36,.25); border-top-color: var(--warn); animation: vwSpin .8s linear infinite; }
+.vs-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 12.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.vs-toggle { flex: 0 0 auto; font: inherit; font-size: 11.5px; font-weight: 700; color: var(--muted); background: rgba(148,163,184,.12); border: 1px solid rgba(148,163,184,.25); border-radius: 8px; padding: 3px 9px; cursor: pointer; }
+.vs-tools { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+.vs-tool { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12px; }
+.vs-tool b { flex: 0 0 auto; }
+.vs-tool span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.vs-live { margin: 8px 0 0; padding: 8px 10px; max-height: 40vh; overflow: auto; border-radius: 10px; background: #05070c; border: 1px solid var(--line); font: 12px/1.45 ui-monospace, SFMono-Regular, "D2Coding", Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; color: #b6bfd0; }
+.vs-head { font-size: 12.5px; font-weight: 700; color: #fca5a5; margin-bottom: 6px; }
+.vs-question { font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 30vh; overflow-y: auto; margin-bottom: 8px; }
+.vs-options { display: flex; flex-direction: column; gap: 4px; }
+.vs-option { display: flex; align-items: baseline; gap: 8px; padding: 5px 10px; border-radius: 8px; background: rgba(148,163,184,.08); border: 1px solid transparent; font-size: 12.5px; min-width: 0; }
+.vs-option.on { background: rgba(59,130,246,.16); border-color: rgba(96,165,250,.5); }
+.vs-option b { color: #93c5fd; flex: 0 0 auto; }
+.vs-option em { font-style: normal; font-size: 10.5px; font-weight: 700; color: #6ee7b7; }
+.vs-desc { color: var(--muted); min-width: 0; }
+.vs-extra { margin-top: 6px; font-size: 12px; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .vw-lamp.run, .vw-state.busy .l-busy { animation: none; } }
 .vt-stat { flex: 0 0 auto; font-weight: 700; }
 .vt-stat .a { color: #4ade80; } .vt-stat .d { color: #f87171; }
 .vt pre { margin: 0; padding: 8px 12px; border-top: 1px solid var(--line); font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre; overflow-x: auto; color: var(--text); }

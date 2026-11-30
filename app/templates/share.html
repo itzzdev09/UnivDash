@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <script src="{{ i18n_src() }}"></script>
+<script src="{{ asset('pw-keys.js') }}" defer></script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <title>{% if name %}{{ t("{name} · 파일 받기", name=name) }}{% else %}{{ t("파일 받기") }}{% endif %}</title>
@@ -43,7 +44,7 @@
   <h1>{{ t("접근 코드가 필요합니다") }}</h1>
   <p class="meta">{{ t("보낸 사람에게 따로 받은 코드를 넣으면 받을 수 있습니다.") }}</p>
   <form method="post" action="{{ action }}" autocomplete="off">
-    <input name="code" class="code" inputmode="text" autocapitalize="characters" autocomplete="one-time-code" spellcheck="false" maxlength="20" placeholder="XXXX-XXXX-XXXX" aria-label="{{ t('접근 코드') }}" required>
+    <input name="code" class="code" data-pw-keys inputmode="text" autocapitalize="characters" autocomplete="one-time-code" spellcheck="false" maxlength="20" placeholder="XXXX-XXXX-XXXX" aria-label="{{ t('접근 코드') }}" required>
     <button type="submit">{{ t("코드 확인하고 내려받기") }}</button>
   </form>
   {% if wrong %}<p class="note warn" role="alert">{{ t("접근 코드가 맞지 않습니다. 다시 넣어 주십시오.") }}</p>{% endif %}
