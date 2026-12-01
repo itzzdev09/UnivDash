@@ -36,6 +36,13 @@ CONFLICT_CODES = {"DD", "AU", "UD", "UA", "DU", "AA", "UU"}
 COMMIT_HASH = re.compile(r"^[0-9a-fA-F]{7,40}$")
 STASH_REF = re.compile(r"^stash@\{\d{1,4}\}$")
 CREDENTIALS_IN_URL = re.compile(r"(\w+://)[^/@\s]+@")
+REMOTE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+# Only network addresses: https://…, ssh://…, git://… and the scp form user@host:path. This leaves out local paths
+# and the transports that run a command (ext::, fd::).
+REMOTE_URL = re.compile(
+    r"^(?:(?:https?|ssh|git)://[A-Za-z0-9\[]|[A-Za-z0-9][A-Za-z0-9._-]*@[A-Za-z0-9][A-Za-z0-9.-]*:)[^\s]*$"
+)
+MAX_REMOTE_URL = 2000
 MAX_DIFF_BYTES = 400_000
 MAX_CHANGES = 2000
 
@@ -63,6 +70,7 @@ class GitService:
         "stash_drop",
         "undo_commit",
         "revert",
+        "set_remote",
     }
     _repository_locks: dict[str, threading.Lock] = {}
     _locks_guard = threading.Lock()
@@ -708,6 +716,37 @@ class GitService:
         return ref
 
     @classmethod
+    def _remote_args(cls, path: Path, name: str, url: str) -> list[str]:
+        """`git remote set-url` for a remote that exists, `git remote add` for one that does not."""
+        name = (name or "origin").strip()
+        url = (url or "").strip()
+        if not REMOTE_NAME.match(name):
+            raise ValueError(_("원격 저장소 이름이 올바르지 않습니다."))
+        if not url:
+            raise ValueError(_("원격 저장소 주소를 입력해 주십시오."))
+        if "***@" in url:
+            # the address shown on screen has its sign-in part hidden; saving that would lose the real one
+            raise ValueError(
+                _(
+                    "화면에 가려져 표시된 주소(***)는 저장할 수 없습니다. 전체 주소를 다시 입력해 주십시오."
+                )
+            )
+        if (
+            len(url) > MAX_REMOTE_URL
+            or not url.isprintable()
+            or not REMOTE_URL.match(url)
+        ):
+            raise ValueError(
+                _(
+                    "지원하지 않는 주소 형식입니다. https://, ssh://, git:// 또는 user@host:path 형식으로 입력해 주십시오."
+                )
+            )
+        existing = set(cls._text(path, "remote").split())
+        if name in existing:
+            return ["remote", "set-url", name, url]
+        return ["remote", "add", name, url]
+
+    @classmethod
     def _push_args(cls, path: Path, force: bool = False) -> list[str]:
         branch = cls._text(path, "branch", "--show-current")
         if not branch:
@@ -731,6 +770,12 @@ class GitService:
             return [["pull", "--rebase" if options.get("rebase") else "--no-rebase"]]
         if action == "push":
             return [cls._push_args(path, bool(options.get("force")))]
+        if action == "set_remote":
+            return [
+                cls._remote_args(
+                    path, options.get("remote") or "", options.get("url") or ""
+                )
+            ]
 
         if action == "stage":
             selected = cls._valid_paths(path, paths, lambda change: change["unstaged"])
@@ -1057,7 +1102,7 @@ class GitService:
             return {
                 "success": success,
                 "action": action,
-                "command": " && ".join(executed),
+                "command": cls._mask(" && ".join(executed)),
                 "output": cls._mask("\n".join(outputs))
                 or (_("완료되었습니다.") if success else _("명령이 실패했습니다.")),
                 "return_code": return_code,

@@ -36,7 +36,8 @@ The installer needs `git`, `tmux` and `curl`, and never uses sudo. It:
 1. installs [uv](https://docs.astral.sh/uv/) into your home folder if it is missing,
 2. downloads UnivDash into `~/UnivDash` and installs its dependencies,
 3. asks for a login name, a password (typed twice to confirm, or press Enter to generate one) and a port,
-4. starts the dashboard in the background and prints its address.
+4. on a first install, if [PM2](https://pm2.keymetrics.io/) is already on the machine, asks whether to run UnivDash under PM2 and add it to `~/ecosystem.config.js` (an existing file keeps its apps and gets one more; a missing one is created). The default answer is no.
+5. starts the dashboard in the background (under PM2 if you said yes, otherwise in its own tmux session) and prints its address.
 
 Then manage it with the launcher:
 
@@ -47,6 +48,7 @@ Then manage it with the launcher:
 ~/UnivDash/univdash up        # start in the background
 ~/UnivDash/univdash update    # pull the latest version
 ~/UnivDash/univdash setup     # change the login or port
+~/UnivDash/univdash pm2       # run it under PM2 instead and add it to the ecosystem file (asks first)
 ```
 
 <details>
@@ -138,10 +140,11 @@ On a desktop it runs in any modern browser. On iPhone or iPad, open the site in 
 
 | | |
 |---|---|
-| **Git** | Repositories discovered under your folders. Diffs, staging, commit / amend, push, pull (rebase), branches, merges, stashes, revert, scheduled fast-forward pulls, commit messages drafted by a model you configure, and one-click `ruff format` with the ruff bundled in UnivDash (the repository needs nothing installed; its own ruff settings still apply). |
+| **Git** | Repositories discovered under your folders. Diffs, staging, commit / amend, push, pull (rebase), branches, merges, stashes, revert, changing a remote's address (`git remote set-url`, or adding `origin` when there is none), scheduled fast-forward pulls, commit messages drafted by a model you configure, and one-click `ruff format` with the ruff bundled in UnivDash (the repository needs nothing installed; its own ruff settings still apply). |
 | **Server** | CPU per core, GPU, memory, disk and network; PM2 processes with logs, restart and `ecosystem.config.js` editing. |
 | **Domains** | nginx reverse-proxy domains and certbot certificates through one small root helper with a single sudo rule. |
-| **Explorer** | A file tree over your server with upload, download, rename, move and trash. Uploads show a progress panel on every page and keep going when you move to another page. Viewer and editor tabs for code, Markdown, images, video, PDF, Office and HWP documents, and Jupyter notebooks; Markdown exports to PDF. |
+| **Explorer** | A file tree over your server with upload, download, rename, move and trash. Uploads show a progress panel on every page and keep going when you move to another page. Viewer and editor tabs for code, Markdown, images, video, PDF, Office and HWP documents; Markdown exports to PDF. |
+| **Notebooks** | `.ipynb` files open as a notebook editor in the style of VS Code: code and Markdown cells, run a cell (`Shift+Enter`, `Ctrl+Enter`), run all, interrupt, restart, `input()` prompts, tab completion, coloured tracebacks, images, tables and HTML output. You pick the kernel: the project's own virtual environment (`.venv`, `venv` found from the notebook's folder upwards), conda and pyenv environments, the system Python, kernels registered with Jupyter, or the Python that ships with UnivDash; a missing `ipykernel` is installed after asking. One kernel per notebook keeps running when the browser closes or the server restarts, and a page that comes back gets the output it missed. Output that needs its own scripts (ipywidgets, Plotly's interactive view) is not shown. |
 | **Desktop workspace** | Tabs for windows and files side by side, split views, tabs popped out into their own browser window, a plain shell tab next to your agents, and remappable keyboard shortcuts for nearly everything. |
 | **Sharing** | Read-only links for a file, a folder, a live terminal or a whole agent conversation, protected by an access code, with secrets masked. A shared conversation looks like your own chat view: a state light (working, needs an answer, idle), the status line the agent is showing, the tools running right now and the output it is still writing. |
 
@@ -193,6 +196,7 @@ UnivDash can type into your terminals, so treat access to it like shell access.
 - **Sessions**: random IDs stored server-side as hashes; sign out everywhere; idle and absolute expiry; changing the password ends every session.
 - **Browser**: no external CDN, strict CSP (`script-src 'self'`), same-origin `Origin` required for every write and WebSocket, `SameSite=Strict` cookies, no `/docs` or OpenAPI endpoints.
 - **Commands**: tmux, PM2, Git and Docker are run without a shell, on IDs that exist, with allow-lists. Uploads are authenticated before the body is read.
+- **Notebooks**: running a notebook is running code as your user, the same as the terminal. Only interpreters found on the machine can be started (the browser sends an ID, never a path); kernels listen on 127.0.0.1 with a per-kernel signing key in a mode-600 file, do not receive the dashboard's secrets in their environment, and their HTML output is sanitized before it is shown.
 - **Sharing**: 256-bit link tokens stored as hashes, access codes with lock-out, secrets redacted from shared screens.
 - **OpenAI-compatible API**: token-only (never reads the login cookie); each request runs in a container with no network except the provider, a read-only filesystem, dropped capabilities and a per-account user. Only a short-lived access token enters the container, never a refresh token.
 - **Domains**: one root-owned helper behind a single sudo rule; it accepts validated values only and rolls back on a failed `nginx -t`.
@@ -220,7 +224,7 @@ app/
     accounts/           usage and limits, Claude / Codex / Gemini accounts and logins
     llm_api/            OpenAI-compatible API and its container sandbox
     git/                Git operations, workflows, scheduled pull, AI commit messages
-    files/              explorer, previews, PDF, uploads
+    files/              explorer, previews, PDF, uploads, notebook kernels
     sharing/            file and screen shares, access codes
     server/             PM2, system monitor, domains, nginx helper
     core/               login and sessions, push notifications, settings
@@ -232,7 +236,7 @@ tools/
   i18n_check.py         finds untranslated strings
   demo/                 demo world, stand-in agents, screenshot capture
 install.sh              one-line installer
-univdash                launcher (up / down / status / logs / setup / update)
+univdash                launcher (up / down / status / logs / setup / update / pm2)
 run.py                  server entry point
 ```
 

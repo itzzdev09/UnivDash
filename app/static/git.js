@@ -858,6 +858,7 @@
     commit: t('커밋'), checkout: t('브랜치 전환'), create_branch: t('브랜치 생성'), delete_branch: t('브랜치 삭제'), merge: t('병합'),
     abort_operation: t('작업 중단'), stash: t('스태시 저장'), stash_apply: t('스태시 적용'), stash_pop: t('스태시 꺼내기'),
     stash_drop: t('스태시 삭제'), undo_commit: t('커밋 취소'), revert: 'Revert', ruff_format: 'ruff format',
+    set_remote: t('원격 저장소 변경'),
   };
   const noisyActions = new Set(['fetch', 'pull', 'push', 'merge', 'commit', 'revert', 'abort_operation']);
   let workflowBusy = false;
@@ -916,11 +917,45 @@
       if (confirm(t('마지막 커밋을 취소하시겠습니까? 변경 내용은 스테이징된 상태로 남습니다.'))) runGit('undo_commit');
     } else if (action === 'force_push') {
       if (confirm(t('원격 브랜치를 로컬 기록으로 덮어씁니다 (--force-with-lease). 계속하시겠습니까?'))) runGit('push', { force: true }, { showConsole: true });
+    } else if (action === 'set_remote') {
+      remoteSheet();
     } else if (action === 'refresh') {
       state.detailJson = '';
       refreshDetail();
     }
   });
+
+  // Remote address: `git remote set-url` (or `git remote add` when the repository has no such remote yet)
+  function remoteSheet() {
+    const detail = state.detail;
+    if (!detail || state.busy) return;
+    const remotes = detail.remotes || [];
+    const first = remotes.find((remote) => remote.name === 'origin') || remotes[0];
+    const options = remotes.map((remote) => `<option value="${escapeHtml(remote.name)}" ${remote === first ? 'selected' : ''}>${escapeHtml(remote.name)}</option>`).join('');
+    UI().formSheet({
+      title: t('원격 저장소 주소 변경'),
+      subtitle: remotes.length
+        ? t('git remote set-url 로 주소를 바꿉니다. 브랜치와 커밋은 그대로이며, 이후 Fetch · Pull · Push 가 새 주소로 갑니다.')
+        : t('이 저장소에는 원격 저장소가 없습니다. 주소를 넣으면 origin 으로 추가합니다.'),
+      fields: [
+        { name: 'url', label: t('주소 (URL)'), value: first ? first.url : '', placeholder: 'https://github.com/user/repo.git', maxlength: 2000 },
+      ],
+      extraHtml: remotes.length > 1 ? `<label>${t('원격 저장소')}<select name="remote">${options}</select></label>` : '',
+      submitLabel: remotes.length ? t('주소 변경') : t('추가'),
+      onMount: (body) => {
+        const select = body.querySelector('select[name="remote"]');
+        const url = body.querySelector('input[name="url"]');
+        select?.addEventListener('change', () => { url.value = remotes.find((remote) => remote.name === select.value)?.url || ''; });
+      },
+      onSubmit: async (values) => {
+        const url = String(values.url || '').trim();
+        if (!url) throw new Error(t('원격 저장소 주소를 입력해 주십시오.'));
+        const result = await runGit('set_remote', { remote: values.remote || first?.name || 'origin', url });
+        return !result?.success;   // stays open when it was refused, so the address can be corrected
+      },
+    });
+  }
+  $('gitRemoteEdit').addEventListener('click', remoteSheet);
   $('gitAbortOperation').addEventListener('click', () => {
     if (confirm(t('진행 중인 작업을 중단하고 이전 상태로 되돌리시겠습니까?'))) runGit('abort_operation');
   });

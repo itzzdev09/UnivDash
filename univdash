@@ -8,6 +8,7 @@
 #   ./univdash logs      follow the background server's output
 #   ./univdash setup     create or replace the login / port settings (.env)
 #   ./univdash update    pull the latest version and refresh dependencies
+#   ./univdash pm2       run it under PM2 instead and add it to the PM2 ecosystem file (asks first)
 set -euo pipefail
 
 cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
@@ -22,6 +23,8 @@ command -v uv >/dev/null 2>&1 || die "uv is not installed. Run ./install.sh (or 
 port() { sed -n 's/^PORT=//p' .env 2>/dev/null | tail -1 | tr -d '[:space:]'; }
 ensure_env() { [ -f .env ] || uv run --quiet python tools/setup.py "$@"; }
 running() { tmux has-session -t "=$SESSION" 2>/dev/null; }
+# Prints "<name> <status>" when PM2 runs this copy (see ./univdash pm2).
+managed() { command -v pm2 >/dev/null 2>&1 && uv run --quiet python tools/pm2_register.py --status 2>/dev/null; }
 
 case "${1:-start}" in
   start)
@@ -32,6 +35,7 @@ case "${1:-start}" in
     command -v tmux >/dev/null 2>&1 || die "tmux is not installed (sudo apt install tmux)."
     ensure_env
     if running; then say "UnivDash is already running (tmux session '$SESSION')."; exit 0; fi
+    if by=$(managed); then say "UnivDash is managed by PM2 (${by% *}). Start it with:  pm2 start ${by% *}"; exit 0; fi
     tmux new-session -d -s "$SESSION" -n server "uv run --quiet python run.py; echo; echo 'UnivDash stopped. Press Enter to close.'; read -r _"
     say "UnivDash is running in the background: http://127.0.0.1:$(port)"
     say "  ./univdash logs    watch the output (Ctrl+B then D to leave)"
@@ -39,14 +43,17 @@ case "${1:-start}" in
     ;;
   down)
     # Only the dashboard's own session is closed. Your other tmux sessions are never touched.
+    if [ "${2:-}" != "--tmux-only" ] && ! running && by=$(managed); then say "UnivDash is managed by PM2 (${by% *}). Stop it with:  pm2 stop ${by% *}"; exit 0; fi
     if running; then tmux send-keys -t "=$SESSION:server" C-c; sleep 1; tmux send-keys -t "=$SESSION:server" Enter 2>/dev/null || true; say "UnivDash stopped."
     else say "UnivDash is not running in the background."; fi
     ;;
   status)
     if running; then say "running · http://127.0.0.1:$(port) · tmux session '$SESSION'"
+    elif by=$(managed); then say "${by#* } · http://127.0.0.1:$(port) · PM2 process '${by% *}'"
     else say "not running in the background (start it with ./univdash up)"; fi
     ;;
   logs)
+    if ! running && by=$(managed); then exec pm2 logs "${by% *}"; fi
     running || die "UnivDash is not running in the background."
     exec tmux attach -t "=$SESSION"
     ;;
@@ -57,10 +64,15 @@ case "${1:-start}" in
   update)
     git pull --ff-only
     uv sync
-    say "Updated. Restart the server to use the new version (./univdash down && ./univdash up)."
+    say "Updated. Restart the server to use the new version (./univdash down && ./univdash up, or pm2 restart)."
+    ;;
+  pm2)
+    shift
+    ensure_env
+    exec uv run --quiet python tools/pm2_register.py "$@"
     ;;
   -h|--help|help)
-    sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'
     ;;
   *)
     die "unknown command '$1' (try ./univdash help)"

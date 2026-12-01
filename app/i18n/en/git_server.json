@@ -417,5 +417,12 @@
  "저장 (Save)": "Save",
  "전체 재시작": "Restart all",
  "프로세스 검색": "Search processes",
- "프로세스 검색...": "Search processes..."
+ "프로세스 검색...": "Search processes...",
+ "이 저장소에는 원격 저장소가 없습니다. 주소를 넣으면 origin 으로 추가합니다.": "This repository has no remote. Enter an address to add it as origin.",
+ "원격 저장소": "Remote",
+ "주소 (URL)": "Address (URL)",
+ "원격 저장소 변경": "Change remote",
+ "git remote set-url 로 주소를 바꿉니다. 브랜치와 커밋은 그대로이며, 이후 Fetch · Pull · Push 가 새 주소로 갑니다.": "Changes the address with git remote set-url. Branches and commits stay as they are; Fetch, Pull and Push then go to the new address.",
+ "원격 저장소 주소 변경": "Change remote address",
+ "주소 변경": "Change address"
 }

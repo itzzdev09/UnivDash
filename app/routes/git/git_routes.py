@@ -32,6 +32,8 @@ class GitActionRequest(BaseModel):
     include_untracked: bool = False
     stash_ref: str | None = Field(default=None, max_length=32)
     commit: str | None = Field(default=None, max_length=40)
+    remote: str | None = Field(default=None, max_length=64)
+    url: str | None = Field(default=None, max_length=2000)
 
 
 class AutoPullRequest(BaseModel):

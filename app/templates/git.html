@@ -53,7 +53,10 @@
                                         <span id="gitRepositoryRealName" class="hidden truncate text-xs text-white/35"></span>
                                     </div>
                                     <p id="gitRepositoryPath" class="mt-1 truncate font-mono text-[10px] text-white/35">—</p>
-                                    <p id="gitRepositoryRemote" class="mt-0.5 truncate font-mono text-[10px] text-white/35"></p>
+                                    <div class="mt-0.5 flex min-w-0 items-center gap-1.5">
+                                        <p id="gitRepositoryRemote" class="min-w-0 truncate font-mono text-[10px] text-white/35"></p>
+                                        <button id="gitRemoteEdit" type="button" class="git-action flex-shrink-0 rounded px-1 text-[10px] text-white/40 hover:bg-white/10 hover:text-white" title="{{ t('원격 저장소 주소 변경') }}" aria-label="{{ t('원격 저장소 주소 변경') }}"><i class="fas fa-pen"></i></button>
+                                    </div>
                                 </div>
                                 <div class="flex flex-shrink-0 flex-wrap items-center gap-2">
                                     <label class="mr-1 flex cursor-pointer items-center gap-2 text-[10px] font-bold text-white/50" title="{{ t('Pull 할 때 merge 대신 rebase') }}">
@@ -69,6 +72,7 @@
                                             <button type="button" data-git-more="stash" role="menuitem"><i class="fas fa-box-archive"></i>{{ t("변경사항 스태시") }}</button>
                                             <button type="button" data-git-more="undo_commit" role="menuitem"><i class="fas fa-rotate-left"></i>{{ t("마지막 커밋 취소 (soft)") }}</button>
                                             <button type="button" data-git-more="force_push" role="menuitem"><i class="fas fa-triangle-exclamation"></i>{{ t("강제 푸시 (lease)") }}</button>
+                                            <button type="button" data-git-more="set_remote" role="menuitem"><i class="fas fa-link"></i>{{ t("원격 저장소 주소 변경") }}</button>
                                             <button type="button" data-git-more="refresh" role="menuitem"><i class="fas fa-rotate"></i>{{ t("상태 새로고침") }}</button>
                                         </div>
                                     </div>

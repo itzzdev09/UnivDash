@@ -9,12 +9,15 @@
 #   3. downloads UnivDash into ~/UnivDash (or updates it if it is already there)
 #   4. installs the Python dependencies into ~/UnivDash/.venv
 #   5. asks for a login name, password and port, and writes ~/UnivDash/.env
-#   6. starts the dashboard in the background
+#   6. on a first install, if PM2 is on this machine, asks whether to run UnivDash under PM2 and add it to the
+#      PM2 ecosystem file (~/ecosystem.config.js: an existing file gets one more app, a missing one is created)
+#   7. starts the dashboard in the background (with PM2 if you said yes, otherwise in its own tmux session)
 #
 # Options (environment variables):
 #   UNIVDASH_DIR=/some/path     install somewhere else
 #   UNIVDASH_YES=1              ask nothing: user "admin", generated password, first free port from 8000
 #   UNIVDASH_NO_START=1         install and configure only, do not start
+#   UNIVDASH_PM2=1              register with PM2 without asking (UNIVDASH_PM2=0: never ask, never register)
 set -eu
 
 REPO="${UNIVDASH_REPO:-https://github.com/yojun313/UnivDash.git}"
@@ -69,6 +72,8 @@ uv sync
 chmod +x univdash
 
 step "Setting up your login"
+first_install=1
+[ -f .env ] && first_install=0
 if [ -f .env ]; then
   say ".env already exists. Keeping your current settings."
 elif [ "${UNIVDASH_YES:-0}" = "1" ]; then
@@ -83,8 +88,30 @@ if [ "${UNIVDASH_NO_START:-0}" = "1" ]; then
   exit 0
 fi
 
+# PM2 is offered once, on the first install, and only when it is already on this machine.
+with_pm2=0
+if command -v pm2 >/dev/null 2>&1 && command -v node >/dev/null 2>&1; then
+  case "${UNIVDASH_PM2:-ask}" in
+    1) step "Registering with PM2"
+       if ./univdash pm2 --yes; then with_pm2=1; fi ;;
+    0) ;;
+    *) if [ "$first_install" = "1" ] && [ "${UNIVDASH_YES:-0}" != "1" ]; then
+         step "PM2"
+         if ./univdash pm2; then with_pm2=1; fi
+       fi ;;
+  esac
+fi
+
+if [ "$with_pm2" = "1" ]; then
+  say ""
+  say "UnivDash is running under PM2: http://127.0.0.1:$(sed -n 's/^PORT=//p' .env | tail -1 | tr -d '[:space:]')"
+  say "Open that address in your browser and log in."
+  say "Manage it with pm2, or:  $DIR/univdash {status|logs|update|setup}"
+  exit 0
+fi
+
 step "Starting UnivDash"
 ./univdash up
 say ""
 say "Open the address above in your browser and log in."
-say "Manage it later with:  $DIR/univdash {status|logs|down|update|setup}"
+say "Manage it later with:  $DIR/univdash {status|logs|down|update|setup|pm2}"

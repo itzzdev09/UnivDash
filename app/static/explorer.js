@@ -2317,12 +2317,43 @@
       const dot = name.lastIndexOf('.');
       (options.onOpen || open)({ path, name, type: 'file', ext: dot > 0 ? name.slice(dot + 1).toLowerCase() : '' });
     };
+    // Interactive notebook (cells that run on a kernel). Only one is mounted at a time; leaving it saves it.
+    let notebookCtl = null;
+    function dropNotebook() {
+      const ctl = notebookCtl;
+      notebookCtl = null;
+      ctl?.destroy();
+    }
+    function mountNotebook(file, entry) {
+      if (!window.UnivDashNotebook || (entry.ext || '').toLowerCase() !== 'ipynb' || !editable(file)) return false;
+      bodyEl.innerHTML = `${metaHtml(file)}<div class="nbx-host"></div>`;
+      const path = entry.path;
+      notebookCtl = window.UnivDashNotebook.mount(bodyEl.querySelector('.nbx-host'), {
+        path, file,
+        renderMarkdown: (text) => renderMarkdown({ content: text }, entry),
+        autoSave: () => autoSave,
+        onSaved: (saved) => {
+          if (current?.path !== path || !lastFile) return;
+          lastFile = { ...lastFile, content: saved.content, mtime_ns: saved.mtime_ns, size: saved.size ?? lastFile.size, mtime: saved.mtime ?? lastFile.mtime };
+          const meta = bodyEl.querySelector('.exv-meta');
+          const time = new Date().toLocaleTimeString(t.locale, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+          if (meta) meta.textContent = t('{size} · 저장함 {time}', { size: formatSize(lastFile.size), time });
+        },
+      });
+      return !!notebookCtl;
+    }
     function renderText(file, entry) {
+      dropNotebook();
       const rich = renderable(entry);
       const toggle = $('.exv-md-toggle');
       toggle.classList.toggle('hidden', !rich);
       toggle.innerHTML = mdRendered ? `<i class="fas fa-code"></i><span>${t('코드')}</span>` : `<i class="fas fa-book-open"></i><span>${t('미리보기')}</span>`;
       $('[data-act="wrap"]').classList.toggle('hidden', rich && mdRendered);
+      if (rich && mdRendered && mountNotebook(file, entry)) {
+        $('.exv-zoom').classList.add('hidden');
+        $('[data-act="mdpdf"]').classList.remove('hidden');
+        return;
+      }
       let rendered = null;
       if (rich && mdRendered) { try { rendered = renderRich(file, entry); } catch (e) { rendered = null; } }
       bodyEl.innerHTML = metaHtml(file) + (rendered ? `<div class="exv-rich">${rendered}</div>` : renderCode({ ...file, name: entry.name, ext: file.ext || entry.ext }));
@@ -2762,7 +2793,7 @@
     function setEditButtons() {
       const can = !!lastFile && editable(lastFile);
       const dirty = !!current && hasDraft(current.path);
-      $('.exv-edit-btn').classList.toggle('hidden', !can || editing);
+      $('.exv-edit-btn').classList.toggle('hidden', !can || editing || !!notebookCtl);   // a notebook is edited in its cells
       $('.exv-save-btn').classList.toggle('hidden', !editing);
       $('.exv-save-btn').classList.toggle('dirty', dirty);
       const auto = $('.exv-auto-btn');
@@ -3067,6 +3098,7 @@
       bar.addEventListener('dblclick', () => { splitRatio = 0.5; apply(); store.set('md-split-ratio', splitRatio); });
     }
     function renderEditor(text) {
+      dropNotebook();
       const lines = text.split('\n').length;
       const editorHtml = `<div class="exv-editor ${wrap ? 'wrap' : ''}"><pre class="exv-gutter" aria-hidden="true"></pre><textarea class="exv-textarea" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="${wrap ? 'soft' : 'off'}" aria-label="${t('{name} 편집', { name: escapeHtml(current.name) })}"></textarea></div>`;
       const live = livePreview();
@@ -3245,6 +3277,7 @@
     }
     async function show(entry) {
       if (editing && current && current.path !== entry.path) await flushPending();
+      dropNotebook();
       const seq = ++renderSeq;
       current = entry;
       lastFile = null;
@@ -3537,6 +3570,11 @@
         const file = await api(`/api/fs/read?path=${encodeURIComponent(path)}`);
         if (current?.path !== path || lastFile !== snap || saving || typeof file.content !== 'string') return;
         const next = { ...file, content: file.content || '' };
+        if (!editing && notebookCtl) {     // the notebook editor merges it itself (or asks, when it has unsaved changes)
+          lastFile = next;
+          notebookCtl.changedOnDisk(next);
+          return;
+        }
         if (!editing) {
           const top = bodyEl.scrollTop;
           const left = bodyEl.scrollLeft;

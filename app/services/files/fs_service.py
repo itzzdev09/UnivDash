@@ -15,6 +15,7 @@ import subprocess
 import tempfile
 import time
 import zipfile
+import unicodedata
 from collections import deque
 from pathlib import Path
 
@@ -81,6 +82,37 @@ def _inside(real: Path) -> bool:
     return any(real == root or root in real.parents for root in roots())
 
 
+def _as_on_disk(path: Path, last_too: bool) -> Path:
+    """The same path spelled the way the disk has it.
+
+    A name can be stored composed ("가", NFC) or decomposed ("ㄱ"+"ㅏ", NFD: files that came from a Mac). The two look
+    identical but are different bytes, and a path copied out of a conversation is usually composed. Each part that
+    does not exist is looked up in its folder by its normalized form; it is replaced only when exactly one name
+    matches. `last_too` is off when the last part is a name about to be created.
+    """
+    parts = path.parts
+    found = Path(parts[0])
+    for index, part in enumerate(parts[1:], start=1):
+        direct = found / part
+        last = index == len(parts) - 1
+        if os.path.lexists(direct) or part.isascii() or (last and not last_too):
+            found = direct
+            continue
+        wanted = unicodedata.normalize("NFC", part)
+        try:
+            same = [
+                name
+                for name in os.listdir(found)
+                if not name.isascii() and unicodedata.normalize("NFC", name) == wanted
+            ]
+        except OSError:
+            return path
+        if len(same) != 1:
+            return path
+        found = found / same[0]
+    return found
+
+
 def resolve(path: str, must_exist: bool = True) -> Path:
     """User-supplied path → normalized absolute path (FsError when outside the allowed scope)."""
     if not isinstance(path, str) or not path or "\0" in path or len(path) > 4096:
@@ -88,6 +120,8 @@ def resolve(path: str, must_exist: bool = True) -> Path:
     candidate = Path(os.path.normpath(os.path.expanduser(path)))
     if not candidate.is_absolute():
         raise FsError(_("절대 경로가 필요합니다."))
+    if not os.path.lexists(candidate):
+        candidate = _as_on_disk(candidate, must_exist)
     if must_exist and not os.path.lexists(candidate):
         raise FsError(_("파일이나 폴더가 없습니다."))
     # If it exists, check the scope with links resolved; otherwise check against the parent

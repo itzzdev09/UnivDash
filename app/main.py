@@ -14,7 +14,7 @@ load_dotenv()
 from app.routes.accounts import account_routes
 from app.routes.agents import pty_routes, tmux_routes
 from app.routes.core import auth_routes, push_routes, settings_routes
-from app.routes.files import fs_routes, upload_routes
+from app.routes.files import fs_routes, notebook_routes, upload_routes
 from app.routes.git import git_routes
 from app.routes.llm_api import llm_api_routes
 from app.routes.server import domain_routes, server_routes
@@ -31,7 +31,7 @@ from app.services.agents import (
 )
 from app.services.core import push_service
 from app.services.core.auth_service import SESSION_MAX_AGE
-from app.services.files import upload_service
+from app.services.files import notebook_service, upload_service
 from app.services.git import git_auto_pull
 from app.services.sharing import share_service, view_share_service
 
@@ -45,6 +45,7 @@ async def lifespan(app: FastAPI):
     tool_install.start()
     tasks = [
         asyncio.create_task(upload_service.cleanup_loop()),
+        asyncio.create_task(notebook_service.cleanup_loop()),
         asyncio.create_task(push_service.watch_loop()),
         asyncio.create_task(agent_restart.auto_trust_loop()),
         asyncio.create_task(git_auto_pull.loop()),
@@ -59,6 +60,8 @@ async def lifespan(app: FastAPI):
     try:
         yield
     finally:
+        # notebook kernels are separate processes and keep running; only the connections are closed
+        await notebook_service.detach_all()
         for task in tasks:
             task.cancel()
         for task in tasks:
@@ -110,6 +113,7 @@ app.include_router(server_routes.router)
 app.include_router(git_routes.router)
 app.include_router(domain_routes.router)
 app.include_router(fs_routes.router)
+app.include_router(notebook_routes.router)
 app.include_router(pty_routes.router)
 app.include_router(settings_routes.router)
 app.include_router(push_routes.router)
